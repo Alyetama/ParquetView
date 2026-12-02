@@ -1053,4 +1053,27 @@ mod tests {
         let (or_idx, _) = run_advanced(&c.meta, &p, c.num_columns, &conds, true).unwrap();
         assert!(or_idx.len() >= and_idx.len());
     }
+
+    #[test]
+    fn named_timezone_timestamps_format() {
+        use arrow::array::TimestampMicrosecondArray;
+        use parquet::arrow::ArrowWriter;
+        use std::sync::Arc;
+
+        // pandas/pyarrow write tz-aware datetimes with an IANA zone name;
+        // formatting these needs arrow's `chrono-tz` feature.
+        let arr = TimestampMicrosecondArray::from(vec![1_700_000_000_000_000i64])
+            .with_timezone("Europe/Berlin");
+        let batch = RecordBatch::try_from_iter([("ts", Arc::new(arr) as ArrayRef)]).unwrap();
+        let path = std::env::temp_dir().join("parquetview_tz_test.parquet");
+        let mut w = ArrowWriter::try_new(File::create(&path).unwrap(), batch.schema(), None).unwrap();
+        w.write(&batch).unwrap();
+        w.close().unwrap();
+
+        let p = path.to_str().unwrap();
+        let c = open_cache(p);
+        let rows = read_contiguous(&c.meta, p, 0, 1).unwrap();
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(rows[0][0].as_deref(), Some("2023-11-14T23:13:20+01:00"));
+    }
 }
