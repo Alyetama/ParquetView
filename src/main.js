@@ -1,8 +1,8 @@
 "use strict";
 
 // ---- Tauri bridge (withGlobalTauri) ----------------------------------------
-const invoke = window.__TAURI__.core.invoke;
-const listen = window.__TAURI__.event.listen;
+const { invoke } = window.__TAURI__.core;
+const { listen } = window.__TAURI__.event;
 
 // ---- Layout constants (ROW_H mirrors the --row-h CSS var) -------------------
 let ROW_H = 30; // updated by the density setting
@@ -781,7 +781,7 @@ function gatherConditions() {
   advConditions.querySelectorAll(".adv-cond").forEach((row) => {
     const column = parseInt(row.querySelector(".adv-col").value, 10);
     const op = row.querySelector(".adv-op").value;
-    const value = row.querySelector(".adv-val").value;
+    const { value } = row.querySelector(".adv-val");
     const case_sensitive = row.querySelector(".adv-cs").classList.contains("on");
     if (Number.isNaN(column)) return;
     if (!NO_VALUE_OPS.has(op) && value === "") return; // skip incomplete rows
