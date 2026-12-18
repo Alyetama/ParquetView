@@ -58,6 +58,11 @@ const setDensity = $("setDensity");
 const setFont = $("setFont");
 const setAutoFit = $("setAutoFit");
 const setCase = $("setCase");
+// Reload
+const reloadBtn = $("reloadBtn");
+const reloadBanner = $("reloadBanner");
+const reloadNow = $("reloadNow");
+const reloadDismiss = $("reloadDismiss");
 
 // ---- State ------------------------------------------------------------------
 let currentPath = null;
@@ -78,6 +83,8 @@ let editingKey = null;
 let editingFileOrig = "";
 let searchTimer = null;
 let rafPending = false;
+let fileStamp = null; // { size, mtime_ms } of the open file when it was last read
+let dismissedStamp = null; // a change the user dismissed; don't nag about it again
 
 // ---- Helpers ----------------------------------------------------------------
 function escapeHtml(s) {
@@ -115,6 +122,8 @@ function showToast(msg) {
 async function openPath(path) {
   setLoading(true, "Reading file…");
   try {
+    // Stamp before reading, so a write that lands mid-open still shows as a change.
+    const stamp = await readStamp(path);
     const meta = await invoke("open_file", { path });
     currentPath = path;
     fileMeta = meta;
@@ -136,6 +145,9 @@ async function openPath(path) {
     statusBar.classList.remove("hidden");
     searchWrap.classList.remove("hidden");
     metaBtn.classList.remove("hidden");
+    reloadBtn.classList.remove("hidden");
+    hideReloadBanner();
+    dismissedStamp = null;
     searchInput.value = "";
     searchClear.classList.add("hidden");
     fileNameEl.textContent = meta.file_name;
@@ -150,6 +162,7 @@ async function openPath(path) {
     await loadPage(0, true);
     renderRows();
     updateStatus();
+    fileStamp = stamp;
   } catch (e) {
     showToast("Couldn’t open file: " + e);
   } finally {
@@ -165,6 +178,96 @@ async function pickFile() {
     showToast(String(e));
   }
 }
+
+// ---- Reload (file changed on disk) ------------------------------------------
+// The app never reloads on its own: a writer may still be mid-write, so we only
+// tell the user the file changed and let them pick the moment.
+async function readStamp(path) {
+  try {
+    return await invoke("file_stamp", { path });
+  } catch (_) {
+    return null; // missing or unreadable right now
+  }
+}
+
+function stampsDiffer(a, b) {
+  if (!a || !b) return false;
+  return a.size !== b.size || a.mtime_ms !== b.mtime_ms;
+}
+
+function hideReloadBanner() {
+  reloadBanner.classList.add("hidden");
+}
+
+async function checkForChange() {
+  if (!currentPath || !fileStamp) return;
+  const now = await readStamp(currentPath);
+  if (!stampsDiffer(now, fileStamp)) return;
+  if (dismissedStamp && !stampsDiffer(now, dismissedStamp)) return;
+  reloadBanner.classList.remove("hidden");
+}
+setInterval(checkForChange, 2000);
+window.addEventListener("focus", checkForChange);
+
+async function reloadFile() {
+  if (!currentPath || !fileMeta) return;
+  if (editingEl) cancelEdit();
+  const path = currentPath;
+  const schemaKey = (m) => m.columns.map((c) => c.name + ":" + c.type).join("|");
+  const oldKey = schemaKey(fileMeta);
+  const keepSort = sortState;
+  const keepFilter = filterState;
+  const keepScroll = viewport.scrollTop;
+
+  hideReloadBanner();
+  dismissedStamp = null;
+  setLoading(true, "Reloading…");
+  try {
+    const stamp = await readStamp(path);
+    const meta = await invoke("open_file", { path });
+    if (path !== currentPath) return; // another file was opened meanwhile
+
+    // Keep sort/filter only if the columns are the same; indices would be wrong otherwise.
+    const sameSchema = schemaKey(meta) === oldKey;
+    fileMeta = meta;
+    truncated = false;
+    cache.clear();
+    pending.clear();
+    edits.clear(); // keyed by row index, which may no longer line up
+    viewToken++;
+    sortState = sameSchema ? keepSort : null;
+    filterState = sameSchema ? keepFilter : null;
+    if (!sameSchema) {
+      resetAdvanced();
+      searchInput.value = "";
+      searchClear.classList.add("hidden");
+      populateSearchColumns();
+    }
+    totalRows = meta.num_rows;
+    buildMetaPanel();
+    computeColWidths();
+    renderHeader();
+    await loadPage(0, true);
+    updateSpacer();
+    const maxScroll = Math.max(0, totalRows * ROW_H - viewport.clientHeight);
+    viewport.scrollTop = Math.min(keepScroll, maxScroll);
+    renderRows();
+    updateStatus();
+    fileStamp = stamp;
+  } catch (e) {
+    showToast("Couldn’t reload file: " + e);
+    reloadBanner.classList.remove("hidden"); // still changed; let them retry
+  } finally {
+    setLoading(false);
+  }
+}
+
+reloadBtn.addEventListener("click", reloadFile);
+reloadNow.addEventListener("click", reloadFile);
+reloadDismiss.addEventListener("click", async () => {
+  dismissedStamp = await readStamp(currentPath);
+  hideReloadBanner();
+});
 
 // ---- Column sizing ----------------------------------------------------------
 function computeColWidths() {
@@ -781,6 +884,9 @@ window.addEventListener("keydown", (e) => {
   } else if (mod && e.key === ",") {
     e.preventDefault();
     openSettings();
+  } else if (mod && e.key.toLowerCase() === "r") {
+    e.preventDefault(); // never let ⌘R reload the webview itself
+    if (fileMeta) reloadFile();
   } else if (e.key === "Escape") {
     closeSettings();
     closeAdvanced();

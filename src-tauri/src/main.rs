@@ -860,6 +860,29 @@ fn take_startup_file(state: State<'_, AppState>) -> Option<String> {
     state.pending_open.lock().unwrap().take()
 }
 
+#[derive(Serialize, PartialEq)]
+struct FileStamp {
+    size: u64,
+    mtime_ms: u64,
+}
+
+/// Cheap change detection for the open file: size + modification time.
+/// Polled by the frontend so it can offer to reload when the file changes.
+#[tauri::command]
+fn file_stamp(path: String) -> Result<FileStamp, String> {
+    let md = std::fs::metadata(&path).map_err(|e| format!("Cannot stat file: {e}"))?;
+    let mtime_ms = md
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0);
+    Ok(FileStamp {
+        size: md.len(),
+        mtime_ms,
+    })
+}
+
 #[tauri::command]
 async fn pick_parquet_file(app: tauri::AppHandle) -> Result<Option<String>, String> {
     use tauri_plugin_dialog::DialogExt;
@@ -902,7 +925,8 @@ fn main() {
             open_file,
             get_rows,
             take_startup_file,
-            pick_parquet_file
+            pick_parquet_file,
+            file_stamp
         ])
         .setup(|app| {
             // A file path may arrive as a CLI arg when launched via `open -a`.
@@ -1075,5 +1099,20 @@ mod tests {
         let rows = read_contiguous(&c.meta, p, 0, 1).unwrap();
         let _ = std::fs::remove_file(&path);
         assert_eq!(rows[0][0].as_deref(), Some("2023-11-14T23:13:20+01:00"));
+    }
+
+    #[test]
+    fn file_stamp_changes_when_file_is_rewritten() {
+        let path = std::env::temp_dir().join("parquetview_stamp_test.bin");
+        let p = path.to_str().unwrap().to_string();
+        std::fs::write(&path, b"a").unwrap();
+        let before = file_stamp(p.clone()).unwrap();
+        std::fs::write(&path, b"abc").unwrap();
+        let after = file_stamp(p.clone()).unwrap();
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(before.size, 1);
+        assert_eq!(after.size, 3);
+        assert!(before != after);
+        assert!(file_stamp(p).is_err(), "missing file should be an error");
     }
 }

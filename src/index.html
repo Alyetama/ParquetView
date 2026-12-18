@@ -36,6 +36,11 @@
             <span id="advBadge" class="badge hidden">0</span>
           </button>
         </div>
+        <button id="reloadBtn" class="btn ghost hidden" title="Reload file from disk (⌘R)">
+          <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+            <path fill="currentColor" d="M17.65 6.35A7.95 7.95 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/>
+          </svg>
+        </button>
         <button id="metaBtn" class="btn ghost hidden" title="File metadata">
           <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
             <path fill="currentColor" d="M11 7h2v2h-2zm0 4h2v6h-2zm1-9a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16z"/>
@@ -88,6 +93,13 @@
         <button id="openBtn2" class="btn primary lg">Choose File…</button>
       </div>
     </section>
+
+    <!-- Shown when the open file changes on disk -->
+    <div id="reloadBanner" class="reload-banner hidden" role="status">
+      <span>This file changed on disk.</span>
+      <button id="reloadNow" class="btn primary">Reload</button>
+      <button id="reloadDismiss" class="icon-btn" title="Dismiss">✕</button>
+    </div>
 
     <!-- Data table -->
     <main id="tableWrap" class="hidden">

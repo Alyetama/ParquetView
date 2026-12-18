@@ -32,6 +32,7 @@ Open the `.dmg`, drag ParquetView to Applications, then see [First launch](#firs
 - Click a column header to sort it.
 - Search, or build a proper filter with multiple conditions (contains, equals, regex, `>`, `<`, is-empty) joined by AND/OR.
 - Double-click a cell to select its value so you can copy it, or type over it to edit.
+- If the file changes on disk while it's open, a banner says so and offers to reload it. You can also hit ⌘R or the reload button any time. Your sort and filter stick around as long as the columns didn't change.
 - Light/dark/auto theme, row density, and font size. It remembers what you picked.
 
 Worth knowing:
