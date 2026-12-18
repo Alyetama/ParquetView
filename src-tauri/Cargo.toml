@@ -4,7 +4,7 @@ version = "1.0.3"
 description = "A fast, native macOS viewer for Apache Parquet files"
 authors = ["fcatus"]
 edition = "2021"
-rust-version = "1.77"
+rust-version = "1.88"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -14,8 +14,8 @@ tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 serde = { version = "1", features = ["derive"] }
 regex = "1"
-arrow = { version = "54", features = ["chrono-tz"] }
-parquet = "54"
+arrow = { version = "60", features = ["chrono-tz"] }
+parquet = "60"
 
 [profile.release]
 opt-level = 2
